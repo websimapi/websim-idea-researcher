@@ -290,9 +290,57 @@
             margin-top: 1rem;
         }
         
+        .data-actions {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+        
+        .data-actions button {
+            font-size: 0.85rem;
+            padding: 0.5rem 0.8rem;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-left: 0.5rem;
+            background-color: var(--primary);
+            color: white;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            background-color: var(--primary);
+            color: white;
+            border-radius: 4px;
+            box-shadow: 0 4px 8px var(--shadow);
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .toast.show {
+            opacity: 1;
+        }
+        
         @media (max-width: 768px) {
             .dashboard {
                 grid-template-columns: 1fr;
+            }
+            
+            .data-actions {
+                flex-direction: column;
             }
         }
     </style>
@@ -324,6 +372,16 @@
                     <li class="category-item" data-category="recent">Recent</li>
                 </ul>
                 
+                <div class="data-actions">
+                    <button id="refresh-data" title="Get fresh data">Refresh Data</button>
+                    <button id="clear-cache" title="Clear cached data">Clear Cache</button>
+                    <button id="download-json" title="Download data as JSON">Export Data</button>
+                    <label for="import-json" class="secondary" style="display: inline-block; cursor: pointer; text-align: center; background-color: transparent; color: var(--primary); border: 1px solid var(--primary); padding: 0.6rem 1.2rem; border-radius: 4px; font-weight: 500; transition: all 0.2s ease;">
+                        Import Data
+                    </label>
+                    <input type="file" id="import-json" class="file-input" accept=".json">
+                </div>
+                
                 <div class="llm-prompt">
                     <h3>Ask for Guidance</h3>
                     <textarea id="llm-input" placeholder="Ask for help analyzing your ideas or get recommendations..."></textarea>
@@ -333,6 +391,7 @@
             
             <div class="main-content">
                 <h2 id="results-title">All Ideas</h2>
+                <div id="cache-info" style="margin-bottom: 1rem; font-size: 0.9rem; color: #666;"></div>
                 <div id="llm-response" class="llm-response" style="display: none;"></div>
                 
                 <ul id="idea-list" class="idea-list">
@@ -348,6 +407,8 @@
             </div>
         </div>
     </div>
+    
+    <div id="toast" class="toast"></div>
 
     <script type="importmap">
         {
@@ -365,13 +426,20 @@
             likes: [],
             following: [],
             stats: {},
-            analyzedIdeas: []
+            analyzedIdeas: [],
+            metadata: {
+                lastUpdated: null,
+                username: '',
+                totalProjectCount: 0,
+                version: '1.0'
+            }
         };
         
         // Progress tracking
         let totalTasks = 0;
         let completedTasks = 0;
         let conversationHistory = [];
+        let isUsingCachedData = false;
         
         // Initialize the application
         async function init() {
@@ -385,22 +453,22 @@
                     return;
                 }
                 
-                // Set up the data loading process
-                totalTasks = 5; // Projects, likes, following, analysis, and ranking
+                userData.metadata.username = user.username;
                 
-                // Load data from localStorage first
-                loadFromLocalStorage(user.id);
+                // Try to load from localStorage first
+                const loadedFromCache = loadFromLocalStorage(user.id);
                 
-                // Fetch fresh data
-                await Promise.all([
-                    fetchUserProjects(user),
-                    fetchUserLikes(user),
-                    fetchUserFollowing(user),
-                    fetchUserStats(user)
-                ]);
+                // If we have valid cached data, use it without fetching
+                if (loadedFromCache) {
+                    isUsingCachedData = true;
+                    renderDashboard();
+                    updateCacheInfo();
+                    showToast("Loaded cached data. Use 'Refresh Data' for the latest information.");
+                    return;
+                }
                 
-                // Process and analyze the data
-                await analyzeUserData(user);
+                // Set up the data loading process for fresh data
+                await fetchAllData(user);
                 
                 // Store in localStorage
                 saveToLocalStorage(user.id);
@@ -414,10 +482,31 @@
             }
         }
         
+        // Fetch all data for a user
+        async function fetchAllData(user) {
+            totalTasks = 5; // Projects, likes, following, analysis, and ranking
+            completedTasks = 0;
+            
+            updateProgress('Starting comprehensive data collection...', 0);
+            
+            // Fetch all data in parallel
+            await Promise.all([
+                fetchAllUserProjects(user),
+                fetchAllUserLikes(user),
+                fetchUserFollowing(user),
+                fetchUserStats(user)
+            ]);
+            
+            // Process and analyze the data
+            await analyzeUserData(user);
+            
+            // Set last updated timestamp
+            userData.metadata.lastUpdated = new Date().toISOString();
+        }
+        
         // Get the current user
         async function getCurrentUser() {
             try {
-                // Simulate user fetch (replace with actual API call if available)
                 return await window.websim.getUser();
             } catch (error) {
                 console.error("Error getting current user:", error);
@@ -425,35 +514,59 @@
             }
         }
         
-        // Fetch user projects
-        async function fetchUserProjects(user) {
-            updateProgress('Fetching your projects...', (completedTasks / totalTasks) * 100);
+        // Fetch ALL user projects with pagination
+        async function fetchAllUserProjects(user) {
+            updateProgress('Fetching all your projects...', (completedTasks / totalTasks) * 100);
             
             try {
-                const response = await fetch(`/api/v1/users/${user.username}/projects`);
-                if (!response.ok) throw new Error('Failed to fetch projects');
+                let allProjects = [];
+                let hasMore = true;
+                let cursor = null;
                 
-                const data = await response.json();
-                userData.projects = data.projects.data.map(item => ({
-                    id: item.project.id,
-                    title: item.project.title || 'Untitled Project',
-                    description: item.project.description || '',
-                    createdAt: new Date(item.project.created_at),
-                    updatedAt: new Date(item.project.updated_at),
-                    stats: item.project.stats,
-                    slug: item.project.slug,
-                    visibility: item.project.visibility,
-                    version: item.project_revision.version,
-                    site: item.site ? {
-                        id: item.site.id,
-                        title: item.site.title,
-                        state: item.site.state,
-                        prompt: item.site.prompt
-                    } : null
-                }));
+                while (hasMore) {
+                    const endpoint = cursor 
+                        ? `/api/v1/users/${user.username}/projects?after=${cursor}&first=100` 
+                        : `/api/v1/users/${user.username}/projects?first=100`;
+                    
+                    const response = await fetch(endpoint);
+                    if (!response.ok) throw new Error('Failed to fetch projects');
+                    
+                    const data = await response.json();
+                    
+                    // Process this batch of projects
+                    const batchProjects = data.projects.data.map(item => ({
+                        id: item.project.id,
+                        title: item.project.title || 'Untitled Project',
+                        description: item.project.description || '',
+                        createdAt: new Date(item.project.created_at),
+                        updatedAt: new Date(item.project.updated_at),
+                        stats: item.project.stats,
+                        slug: item.project.slug,
+                        visibility: item.project.visibility,
+                        version: item.project_revision.version,
+                        site: item.site ? {
+                            id: item.site.id,
+                            title: item.site.title,
+                            state: item.site.state,
+                            prompt: item.site.prompt
+                        } : null
+                    }));
+                    
+                    allProjects = [...allProjects, ...batchProjects];
+                    
+                    // Update metadata
+                    userData.metadata.totalProjectCount = allProjects.length;
+                    
+                    // Check if we have more data to fetch
+                    hasMore = data.projects.meta.has_next_page;
+                    cursor = data.projects.meta.end_cursor;
+                    
+                    updateProgress(`Fetched ${allProjects.length} projects so far...`, (completedTasks / totalTasks) * 100);
+                }
                 
+                userData.projects = allProjects;
                 completedTasks++;
-                updateProgress('Projects loaded successfully', (completedTasks / totalTasks) * 100);
+                updateProgress(`All ${allProjects.length} projects loaded successfully`, (completedTasks / totalTasks) * 100);
             } catch (error) {
                 console.error("Error fetching projects:", error);
                 completedTasks++;
@@ -461,29 +574,50 @@
             }
         }
         
-        // Fetch user likes
-        async function fetchUserLikes(user) {
-            updateProgress('Fetching your liked projects...', (completedTasks / totalTasks) * 100);
+        // Fetch ALL user likes with pagination
+        async function fetchAllUserLikes(user) {
+            updateProgress('Fetching all your liked projects...', (completedTasks / totalTasks) * 100);
             
             try {
-                const response = await fetch(`/api/v1/users/${user.username}/likes`);
-                if (!response.ok) throw new Error('Failed to fetch likes');
+                let allLikes = [];
+                let hasMore = true;
+                let cursor = null;
                 
-                const data = await response.json();
-                userData.likes = data.likes.data.map(item => ({
-                    id: item.project.id,
-                    title: item.project.title || 'Untitled Project',
-                    createdAt: new Date(item.like.created_at),
-                    createdBy: item.project.created_by ? item.project.created_by.username : 'Unknown',
-                    stats: item.project.stats,
-                    site: item.site ? {
-                        id: item.site.id,
-                        title: item.site.title
-                    } : null
-                }));
+                while (hasMore) {
+                    const endpoint = cursor 
+                        ? `/api/v1/users/${user.username}/likes?after=${cursor}&first=100` 
+                        : `/api/v1/users/${user.username}/likes?first=100`;
+                    
+                    const response = await fetch(endpoint);
+                    if (!response.ok) throw new Error('Failed to fetch likes');
+                    
+                    const data = await response.json();
+                    
+                    // Process this batch of likes
+                    const batchLikes = data.likes.data.map(item => ({
+                        id: item.project.id,
+                        title: item.project.title || 'Untitled Project',
+                        createdAt: new Date(item.like.created_at),
+                        createdBy: item.project.created_by ? item.project.created_by.username : 'Unknown',
+                        stats: item.project.stats,
+                        site: item.site ? {
+                            id: item.site.id,
+                            title: item.site.title
+                        } : null
+                    }));
+                    
+                    allLikes = [...allLikes, ...batchLikes];
+                    
+                    // Check if we have more data to fetch
+                    hasMore = data.likes.meta.has_next_page;
+                    cursor = data.likes.meta.end_cursor;
+                    
+                    updateProgress(`Fetched ${allLikes.length} likes so far...`, (completedTasks / totalTasks) * 100);
+                }
                 
+                userData.likes = allLikes;
                 completedTasks++;
-                updateProgress('Likes loaded successfully', (completedTasks / totalTasks) * 100);
+                updateProgress(`All ${allLikes.length} likes loaded successfully`, (completedTasks / totalTasks) * 100);
             } catch (error) {
                 console.error("Error fetching likes:", error);
                 completedTasks++;
@@ -491,23 +625,44 @@
             }
         }
         
-        // Fetch user following
+        // Fetch user following with pagination
         async function fetchUserFollowing(user) {
             updateProgress('Fetching accounts you follow...', (completedTasks / totalTasks) * 100);
             
             try {
-                const response = await fetch(`/api/v1/users/${user.username}/following`);
-                if (!response.ok) throw new Error('Failed to fetch following');
+                let allFollowing = [];
+                let hasMore = true;
+                let cursor = null;
                 
-                const data = await response.json();
-                userData.following = data.following.data.map(item => ({
-                    username: item.follow.user.username,
-                    id: item.follow.user.id,
-                    followedAt: new Date(item.follow.created_at)
-                }));
+                while (hasMore) {
+                    const endpoint = cursor 
+                        ? `/api/v1/users/${user.username}/following?after=${cursor}&first=100` 
+                        : `/api/v1/users/${user.username}/following?first=100`;
+                    
+                    const response = await fetch(endpoint);
+                    if (!response.ok) throw new Error('Failed to fetch following');
+                    
+                    const data = await response.json();
+                    
+                    // Process this batch of following
+                    const batchFollowing = data.following.data.map(item => ({
+                        username: item.follow.user.username,
+                        id: item.follow.user.id,
+                        followedAt: new Date(item.follow.created_at)
+                    }));
+                    
+                    allFollowing = [...allFollowing, ...batchFollowing];
+                    
+                    // Check if we have more data to fetch
+                    hasMore = data.following.meta.has_next_page;
+                    cursor = data.following.meta.end_cursor;
+                    
+                    updateProgress(`Fetched ${allFollowing.length} followed accounts so far...`, (completedTasks / totalTasks) * 100);
+                }
                 
+                userData.following = allFollowing;
                 completedTasks++;
-                updateProgress('Following data loaded successfully', (completedTasks / totalTasks) * 100);
+                updateProgress(`All ${allFollowing.length} followed accounts loaded successfully`, (completedTasks / totalTasks) * 100);
             } catch (error) {
                 console.error("Error fetching following:", error);
                 completedTasks++;
@@ -539,8 +694,8 @@
         async function analyzeUserData(user) {
             updateProgress('Analyzing your data with AI...', (completedTasks / totalTasks) * 100);
             
-            // Process data in chunks to avoid overwhelming the LLM
-            const projectChunks = chunkArray(userData.projects, 5);
+            // Process data in larger chunks if possible, but don't overwhelm the LLM
+            const projectChunks = chunkArray(userData.projects, 10);
             
             let allAnalyzedIdeas = [];
             
@@ -728,61 +883,207 @@
         function loadFromLocalStorage(userId) {
             try {
                 const storedData = localStorage.getItem(`idea-research-${userId}`);
-                if (storedData) {
-                    const parsedData = JSON.parse(storedData);
-                    
-                    // Check if the data is recent (less than 24 hours old)
-                    const timestamp = parsedData.timestamp || 0;
-                    const isRecent = (Date.now() - timestamp) < 24 * 60 * 60 * 1000;
-                    
-                    if (isRecent) {
-                        // Convert date strings back to Date objects
-                        if (parsedData.projects) {
-                            parsedData.projects.forEach(project => {
-                                project.createdAt = new Date(project.createdAt);
-                                project.updatedAt = new Date(project.updatedAt);
-                            });
-                        }
-                        if (parsedData.likes) {
-                            parsedData.likes.forEach(like => {
-                                like.createdAt = new Date(like.createdAt);
-                            });
-                        }
-                        if (parsedData.following) {
-                            parsedData.following.forEach(follow => {
-                                follow.followedAt = new Date(follow.followedAt);
-                            });
-                        }
-                        if (parsedData.analyzedIdeas) {
-                            parsedData.analyzedIdeas.forEach(idea => {
-                                idea.createdAt = new Date(idea.createdAt);
-                                idea.updatedAt = new Date(idea.updatedAt);
-                            });
-                        }
-                        
-                        // Update userData with cached data
-                        Object.assign(userData, parsedData);
-                        
-                        updateProgress('Loaded cached data from your last session', 20);
-                    }
+                if (!storedData) return false;
+                
+                const parsedData = JSON.parse(storedData);
+                
+                // Check if the data is recent (less than 24 hours old)
+                const timestamp = parsedData.metadata?.lastUpdated || 0;
+                const isRecent = (new Date() - new Date(timestamp)) < 24 * 60 * 60 * 1000;
+                
+                if (!isRecent) return false;
+                
+                // Check for version compatibility
+                if (parsedData.metadata?.version !== '1.0') {
+                    console.warn("Cache version mismatch. Using fresh data instead.");
+                    return false;
                 }
+                
+                // Convert date strings back to Date objects
+                if (parsedData.projects) {
+                    parsedData.projects.forEach(project => {
+                        project.createdAt = new Date(project.createdAt);
+                        project.updatedAt = new Date(project.updatedAt);
+                    });
+                }
+                if (parsedData.likes) {
+                    parsedData.likes.forEach(like => {
+                        like.createdAt = new Date(like.createdAt);
+                    });
+                }
+                if (parsedData.following) {
+                    parsedData.following.forEach(follow => {
+                        follow.followedAt = new Date(follow.followedAt);
+                    });
+                }
+                if (parsedData.analyzedIdeas) {
+                    parsedData.analyzedIdeas.forEach(idea => {
+                        idea.createdAt = new Date(idea.createdAt);
+                        idea.updatedAt = new Date(idea.updatedAt);
+                    });
+                }
+                
+                // Update userData with cached data
+                Object.assign(userData, parsedData);
+                
+                updateProgress('Loaded cached data from your last session', 100);
+                return true;
             } catch (error) {
                 console.error("Error loading from localStorage:", error);
+                return false;
             }
         }
         
         // Save data to localStorage
         function saveToLocalStorage(userId) {
             try {
-                const dataToStore = {
-                    ...userData,
-                    timestamp: Date.now()
-                };
-                
-                localStorage.setItem(`idea-research-${userId}`, JSON.stringify(dataToStore));
+                localStorage.setItem(`idea-research-${userId}`, JSON.stringify(userData));
+                console.log("Data saved to localStorage successfully");
             } catch (error) {
                 console.error("Error saving to localStorage:", error);
+                // If quota exceeded, try to clear old data
+                if (error.name === 'QuotaExceededError') {
+                    showToast("Storage limit reached. Try exporting your data.");
+                }
             }
+        }
+        
+        // Update cache info in the UI
+        function updateCacheInfo() {
+            const cacheInfo = document.getElementById('cache-info');
+            if (!userData.metadata.lastUpdated) {
+                cacheInfo.textContent = '';
+                return;
+            }
+            
+            const lastUpdated = new Date(userData.metadata.lastUpdated);
+            const formattedDate = lastUpdated.toLocaleString();
+            const projectCount = userData.projects.length;
+            
+            cacheInfo.innerHTML = `
+                <span>
+                    ${isUsingCachedData ? '📦 Using cached data' : '🔄 Using fresh data'} 
+                    (${projectCount} projects) | 
+                    Last updated: ${formattedDate}
+                </span>
+            `;
+        }
+        
+        // Clear cached data
+        function clearCache() {
+            try {
+                const userId = userData.metadata.username;
+                if (userId) {
+                    localStorage.removeItem(`idea-research-${userId}`);
+                    showToast("Cache cleared successfully!");
+                }
+            } catch (error) {
+                console.error("Error clearing cache:", error);
+                showToast("Error clearing cache", true);
+            }
+        }
+        
+        // Download data as JSON file
+        function downloadDataAsJson() {
+            try {
+                const dataStr = JSON.stringify(userData, null, 2);
+                const dataBlob = new Blob([dataStr], {type: 'application/json'});
+                const url = URL.createObjectURL(dataBlob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `idea-research-${userData.metadata.username}-${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                showToast("Data exported successfully!");
+            } catch (error) {
+                console.error("Error exporting data:", error);
+                showToast("Error exporting data", true);
+            }
+        }
+        
+        // Import data from JSON file
+        async function importDataFromJson(file) {
+            try {
+                const reader = new FileReader();
+                
+                reader.onload = async function(e) {
+                    try {
+                        const importedData = JSON.parse(e.target.result);
+                        
+                        // Validate the imported data
+                        if (!importedData.projects || !importedData.metadata) {
+                            throw new Error("Invalid data format");
+                        }
+                        
+                        // Convert date strings to Date objects
+                        if (importedData.projects) {
+                            importedData.projects.forEach(project => {
+                                project.createdAt = new Date(project.createdAt);
+                                project.updatedAt = new Date(project.updatedAt);
+                            });
+                        }
+                        if (importedData.likes) {
+                            importedData.likes.forEach(like => {
+                                like.createdAt = new Date(like.createdAt);
+                            });
+                        }
+                        if (importedData.following) {
+                            importedData.following.forEach(follow => {
+                                follow.followedAt = new Date(follow.followedAt);
+                            });
+                        }
+                        if (importedData.analyzedIdeas) {
+                            importedData.analyzedIdeas.forEach(idea => {
+                                idea.createdAt = new Date(idea.createdAt);
+                                idea.updatedAt = new Date(idea.updatedAt);
+                            });
+                        }
+                        
+                        // Update data
+                        Object.assign(userData, importedData);
+                        
+                        // Update metadata
+                        userData.metadata.lastUpdated = new Date().toISOString();
+                        
+                        // Save to localStorage
+                        const user = await getCurrentUser();
+                        if (user) {
+                            saveToLocalStorage(user.id);
+                        }
+                        
+                        // Update UI
+                        isUsingCachedData = true;
+                        renderDashboard();
+                        updateCacheInfo();
+                        
+                        showToast("Data imported successfully!");
+                    } catch (error) {
+                        console.error("Error parsing imported file:", error);
+                        showToast("Invalid data format. Could not import.", true);
+                    }
+                };
+                
+                reader.readAsText(file);
+            } catch (error) {
+                console.error("Error importing data:", error);
+                showToast("Error importing data", true);
+            }
+        }
+        
+        // Show a toast message
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.backgroundColor = isError ? '#f77b72' : 'var(--primary)';
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
         }
         
         // Update progress indicator
@@ -812,6 +1113,9 @@
             // Render idea list
             renderIdeas('all');
             
+            // Update cache info
+            updateCacheInfo();
+            
             // Set up category filtering
             document.querySelectorAll('.category-item').forEach(item => {
                 item.addEventListener('click', () => {
@@ -819,6 +1123,50 @@
                     item.classList.add('active');
                     renderIdeas(item.dataset.category);
                 });
+            });
+            
+            // Set up data management buttons
+            document.getElementById('refresh-data').addEventListener('click', async () => {
+                try {
+                    document.getElementById('dashboard').style.display = 'none';
+                    document.getElementById('loader').style.display = 'flex';
+                    
+                    const user = await getCurrentUser();
+                    if (!user) {
+                        showError("Couldn't identify the current user. Please try again.");
+                        return;
+                    }
+                    
+                    await fetchAllData(user);
+                    saveToLocalStorage(user.id);
+                    
+                    isUsingCachedData = false;
+                    renderDashboard();
+                    showToast("Data refreshed successfully!");
+                } catch (error) {
+                    console.error("Error refreshing data:", error);
+                    showError("Error refreshing data. Please try again.");
+                }
+            });
+            
+            document.getElementById('clear-cache').addEventListener('click', () => {
+                const confirmClear = confirm("Are you sure you want to clear the cached data? You'll need to reload the page to fetch fresh data.");
+                if (confirmClear) {
+                    clearCache();
+                    // Optionally reload the page
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1000);
+                }
+            });
+            
+            document.getElementById('download-json').addEventListener('click', downloadDataAsJson);
+            
+            document.getElementById('import-json').addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    importDataFromJson(file);
+                }
             });
             
             // Set up LLM interaction
@@ -1101,4 +1449,3 @@
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-
