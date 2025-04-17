@@ -534,23 +534,25 @@
                     const data = await response.json();
                     
                     // Process this batch of projects
-                    const batchProjects = data.projects.data.map(item => ({
-                        id: item.project.id,
-                        title: item.project.title || 'Untitled Project',
-                        description: item.project.description || '',
-                        createdAt: new Date(item.project.created_at),
-                        updatedAt: new Date(item.project.updated_at),
-                        stats: item.project.stats,
-                        slug: item.project.slug,
-                        visibility: item.project.visibility,
-                        version: item.project_revision.version,
-                        site: item.site ? {
-                            id: item.site.id,
-                            title: item.site.title,
-                            state: item.site.state,
-                            prompt: item.site.prompt
-                        } : null
-                    }));
+                    const batchProjects = data.projects.data
+                        .filter(item => item && item.project && item.project_revision) 
+                        .map(item => ({
+                            id: item.project.id,
+                            title: item.project.title || 'Untitled Project',
+                            description: item.project.description || '',
+                            createdAt: new Date(item.project.created_at),
+                            updatedAt: new Date(item.project.updated_at),
+                            stats: item.project.stats || { views: 0, likes: 0, comments: 0 },
+                            slug: item.project.slug,
+                            visibility: item.project.visibility,
+                            version: item.project_revision?.version || 0,
+                            site: item.site ? {
+                                id: item.site.id,
+                                title: item.site.title || 'Untitled Site',
+                                state: item.site.state,
+                                prompt: item.site.prompt
+                            } : null
+                        }));
                     
                     allProjects = [...allProjects, ...batchProjects];
                     
@@ -594,17 +596,19 @@
                     const data = await response.json();
                     
                     // Process this batch of likes
-                    const batchLikes = data.likes.data.map(item => ({
-                        id: item.project.id,
-                        title: item.project.title || 'Untitled Project',
-                        createdAt: new Date(item.like.created_at),
-                        createdBy: item.project.created_by ? item.project.created_by.username : 'Unknown',
-                        stats: item.project.stats,
-                        site: item.site ? {
-                            id: item.site.id,
-                            title: item.site.title
-                        } : null
-                    }));
+                    const batchLikes = data.likes.data
+                        .filter(item => item && item.project && item.like) 
+                        .map(item => ({
+                            id: item.project?.id || 'unknown',
+                            title: item.project?.title || 'Untitled Project',
+                            createdAt: new Date(item.like?.created_at || Date.now()),
+                            createdBy: item.project?.created_by?.username || 'Unknown',
+                            stats: item.project?.stats || { views: 0, likes: 0, comments: 0 },
+                            site: item.site ? {
+                                id: item.site.id,
+                                title: item.site.title || 'Untitled Site'
+                            } : null
+                        }));
                     
                     allLikes = [...allLikes, ...batchLikes];
                     
@@ -645,11 +649,13 @@
                     const data = await response.json();
                     
                     // Process this batch of following
-                    const batchFollowing = data.following.data.map(item => ({
-                        username: item.follow.user.username,
-                        id: item.follow.user.id,
-                        followedAt: new Date(item.follow.created_at)
-                    }));
+                    const batchFollowing = data.following.data
+                        .filter(item => item && item.follow && item.follow.user) 
+                        .map(item => ({
+                            username: item.follow.user.username || 'unknown',
+                            id: item.follow.user.id || 'unknown',
+                            followedAt: new Date(item.follow.created_at || Date.now())
+                        }));
                     
                     allFollowing = [...allFollowing, ...batchFollowing];
                     
@@ -729,8 +735,8 @@
                 const projectData = projects.map(p => ({
                     id: p.id,
                     title: p.title,
-                    description: p.description,
-                    stats: p.stats,
+                    description: p.description || '',
+                    stats: p.stats || { views: 0, likes: 0, comments: 0 },
                     createdAt: p.createdAt.toISOString(),
                     updatedAt: p.updatedAt.toISOString(),
                     hasWebsite: p.site !== null,
@@ -1247,11 +1253,11 @@
                         </div>
                         <div class="detail-item">
                             <span class="detail-label">Views</span>
-                            <span class="detail-value">${idea.stats.views}</span>
+                            <span class="detail-value">${idea.stats?.views || 0}</span>
                         </div>
                         <div class="detail-item">
                             <span class="detail-label">Likes</span>
-                            <span class="detail-value">${idea.stats.likes}</span>
+                            <span class="detail-value">${idea.stats?.likes || 0}</span>
                         </div>
                     </div>
                     
@@ -1259,7 +1265,7 @@
                     
                     <div>
                         <h4>AI Recommendation</h4>
-                        <p>${idea.finalRecommendation || idea.recommendation}</p>
+                        <p>${idea.finalRecommendation || idea.recommendation || 'No recommendation available.'}</p>
                         
                         ${idea.themes && idea.themes.length ? `
                             <div style="margin-top: 1rem;">
@@ -1350,8 +1356,18 @@
             
             // Get top ideas by score
             const topIdeas = [...userData.analyzedIdeas]
+                .filter(idea => idea && idea.score !== undefined) 
                 .sort((a, b) => b.score - a.score)
                 .slice(0, 10);
+            
+            if (topIdeas.length === 0) {
+                // No data to visualize
+                svg.append('text')
+                    .attr('text-anchor', 'middle')
+                    .attr('font-size', '16px')
+                    .text('No data to visualize');
+                return;
+            }
             
             // Create a pie chart of idea scores
             const pie = d3.pie()
