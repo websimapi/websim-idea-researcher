@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Idea Researcher</title>
+    <style>
+        :root {
+            --primary: #4a6cf7;
+            --secondary: #f77b72;
+            --background: #f8f9fa;
+            --text: #333;
+            --card: #fff;
+            --shadow: rgba(0, 0, 0, 0.1);
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--background);
+            color: var(--text);
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        
+        h1 {
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .subheading {
+            color: var(--text);
+            opacity: 0.8;
+            font-size: 1.2rem;
+        }
+        
+        .loader {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 2rem 0;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(74, 108, 247, 0.2);
+            border-radius: 50%;
+            border-top-color: var(--primary);
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .progress-container {
+            width: 100%;
+            max-width: 500px;
+            margin-top: 1rem;
+        }
+        
+        .progress-bar {
+            height: 8px;
+            background-color: #e0e0e0;
+            border-radius: 4px;
+            margin-top: 0.5rem;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background-color: var(--primary);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .status-text {
+            font-size: 0.9rem;
+            color: var(--text);
+            opacity: 0.8;
+            text-align: center;
+            margin-top: 0.5rem;
+        }
+        
+        .dashboard {
+            display: none;
+            grid-template-columns: 1fr 2fr;
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+        
+        .sidebar {
+            background-color: var(--card);
+            border-radius: 8px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px var(--shadow);
+            height: fit-content;
+        }
+        
+        .main-content {
+            background-color: var(--card);
+            border-radius: 8px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px var(--shadow);
+        }
+        
+        .categories {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .category-item {
+            padding: 0.8rem 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-bottom: 0.5rem;
+        }
+        
+        .category-item:hover {
+            background-color: rgba(74, 108, 247, 0.1);
+        }
+        
+        .category-item.active {
+            background-color: var(--primary);
+            color: white;
+        }
+        
+        .idea-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .idea-card {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+            transition: all 0.2s ease;
+        }
+        
+        .idea-card:hover {
+            box-shadow: 0 4px 12px var(--shadow);
+            transform: translateY(-2px);
+        }
+        
+        .idea-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .idea-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin: 0;
+        }
+        
+        .idea-score {
+            display: inline-block;
+            padding: 0.2rem 0.8rem;
+            border-radius: 50px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        
+        .high-score {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        
+        .medium-score {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        
+        .low-score {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        
+        .idea-details {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+        }
+        
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .detail-label {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+            opacity: 0.7;
+        }
+        
+        .detail-value {
+            font-weight: 500;
+        }
+        
+        .idea-description {
+            margin-bottom: 1rem;
+            line-height: 1.6;
+        }
+        
+        .action-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+        
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.6rem 1.2rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        
+        button:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+        
+        button.secondary {
+            background-color: transparent;
+            color: var(--primary);
+            border: 1px solid var(--primary);
+        }
+        
+        .llm-prompt {
+            background-color: #f0f4ff;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-top: 2rem;
+        }
+        
+        .llm-prompt h3 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+        }
+        
+        .llm-response {
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-top: 1rem;
+            border-left: 4px solid var(--primary);
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            resize: vertical;
+            min-height: 100px;
+            font-family: inherit;
+            margin-bottom: 1rem;
+        }
+        
+        .visualization {
+            margin-top: 2rem;
+        }
+        
+        .chart-container {
+            height: 300px;
+            margin-top: 1rem;
+        }
+        
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Idea Research Dashboard</h1>
+            <p class="subheading">Analyze your data and discover what to work on next</p>
+        </header>
+        
+        <div id="loader" class="loader">
+            <div class="spinner"></div>
+            <div class="progress-container">
+                <div id="progress-text" class="status-text">Initializing research...</div>
+                <div class="progress-bar">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="dashboard" class="dashboard">
+            <div class="sidebar">
+                <h2>Categories</h2>
+                <ul id="categories" class="categories">
+                    <li class="category-item active" data-category="all">All Ideas</li>
+                    <li class="category-item" data-category="high">High Potential</li>
+                    <li class="category-item" data-category="trending">Trending</li>
+                    <li class="category-item" data-category="recent">Recent</li>
+                </ul>
+                
+                <div class="llm-prompt">
+                    <h3>Ask for Guidance</h3>
+                    <textarea id="llm-input" placeholder="Ask for help analyzing your ideas or get recommendations..."></textarea>
+                    <button id="llm-submit">Get Insights</button>
+                </div>
+            </div>
+            
+            <div class="main-content">
+                <h2 id="results-title">All Ideas</h2>
+                <div id="llm-response" class="llm-response" style="display: none;"></div>
+                
+                <ul id="idea-list" class="idea-list">
+                    <!-- Ideas will be populated here -->
+                </ul>
+                
+                <div id="visualization" class="visualization">
+                    <h3>Idea Analysis</h3>
+                    <div id="chart-container" class="chart-container">
+                        <!-- SVG chart will be rendered here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "d3": "https://cdn.jsdelivr.net/npm/d3@7/+esm"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as d3 from 'd3';
+        
+        // Store for all user data
+        const userData = {
+            projects: [],
+            likes: [],
+            following: [],
+            stats: {},
+            analyzedIdeas: []
+        };
+        
+        // Progress tracking
+        let totalTasks = 0;
+        let completedTasks = 0;
+        let conversationHistory = [];
+        
+        // Initialize the application
+        async function init() {
+            updateProgress('Getting user information...', 0);
+            
+            try {
+                // Get current user
+                const user = await getCurrentUser();
+                if (!user) {
+                    showError("Couldn't identify the current user. Please try again.");
+                    return;
+                }
+                
+                // Set up the data loading process
+                totalTasks = 5; // Projects, likes, following, analysis, and ranking
+                
+                // Load data from localStorage first
+                loadFromLocalStorage(user.id);
+                
+                // Fetch fresh data
+                await Promise.all([
+                    fetchUserProjects(user),
+                    fetchUserLikes(user),
+                    fetchUserFollowing(user),
+                    fetchUserStats(user)
+                ]);
+                
+                // Process and analyze the data
+                await analyzeUserData(user);
+                
+                // Store in localStorage
+                saveToLocalStorage(user.id);
+                
+                // Display the results
+                renderDashboard();
+                
+            } catch (error) {
+                console.error("Error during initialization:", error);
+                showError("There was an error loading your data. Please try again.");
+            }
+        }
+        
+        // Get the current user
+        async function getCurrentUser() {
+            try {
+                // Simulate user fetch (replace with actual API call if available)
+                return await window.websim.getUser();
+            } catch (error) {
+                console.error("Error getting current user:", error);
+                return null;
+            }
+        }
+        
+        // Fetch user projects
+        async function fetchUserProjects(user) {
+            updateProgress('Fetching your projects...', (completedTasks / totalTasks) * 100);
+            
+            try {
+                const response = await fetch(`/api/v1/users/${user.username}/projects`);
+                if (!response.ok) throw new Error('Failed to fetch projects');
+                
+                const data = await response.json();
+                userData.projects = data.projects.data.map(item => ({
+                    id: item.project.id,
+                    title: item.project.title || 'Untitled Project',
+                    description: item.project.description || '',
+                    createdAt: new Date(item.project.created_at),
+                    updatedAt: new Date(item.project.updated_at),
+                    stats: item.project.stats,
+                    slug: item.project.slug,
+                    visibility: item.project.visibility,
+                    version: item.project_revision.version,
+                    site: item.site ? {
+                        id: item.site.id,
+                        title: item.site.title,
+                        state: item.site.state,
+                        prompt: item.site.prompt
+                    } : null
+                }));
+                
+                completedTasks++;
+                updateProgress('Projects loaded successfully', (completedTasks / totalTasks) * 100);
+            } catch (error) {
+                console.error("Error fetching projects:", error);
+                completedTasks++;
+                updateProgress('Error loading projects', (completedTasks / totalTasks) * 100);
+            }
+        }
+        
+        // Fetch user likes
+        async function fetchUserLikes(user) {
+            updateProgress('Fetching your liked projects...', (completedTasks / totalTasks) * 100);
+            
+            try {
+                const response = await fetch(`/api/v1/users/${user.username}/likes`);
+                if (!response.ok) throw new Error('Failed to fetch likes');
+                
+                const data = await response.json();
+                userData.likes = data.likes.data.map(item => ({
+                    id: item.project.id,
+                    title: item.project.title || 'Untitled Project',
+                    createdAt: new Date(item.like.created_at),
+                    createdBy: item.project.created_by ? item.project.created_by.username : 'Unknown',
+                    stats: item.project.stats,
+                    site: item.site ? {
+                        id: item.site.id,
+                        title: item.site.title
+                    } : null
+                }));
+                
+                completedTasks++;
+                updateProgress('Likes loaded successfully', (completedTasks / totalTasks) * 100);
+            } catch (error) {
+                console.error("Error fetching likes:", error);
+                completedTasks++;
+                updateProgress('Error loading likes', (completedTasks / totalTasks) * 100);
+            }
+        }
+        
+        // Fetch user following
+        async function fetchUserFollowing(user) {
+            updateProgress('Fetching accounts you follow...', (completedTasks / totalTasks) * 100);
+            
+            try {
+                const response = await fetch(`/api/v1/users/${user.username}/following`);
+                if (!response.ok) throw new Error('Failed to fetch following');
+                
+                const data = await response.json();
+                userData.following = data.following.data.map(item => ({
+                    username: item.follow.user.username,
+                    id: item.follow.user.id,
+                    followedAt: new Date(item.follow.created_at)
+                }));
+                
+                completedTasks++;
+                updateProgress('Following data loaded successfully', (completedTasks / totalTasks) * 100);
+            } catch (error) {
+                console.error("Error fetching following:", error);
+                completedTasks++;
+                updateProgress('Error loading following data', (completedTasks / totalTasks) * 100);
+            }
+        }
+        
+        // Fetch user stats
+        async function fetchUserStats(user) {
+            updateProgress('Fetching your usage statistics...', (completedTasks / totalTasks) * 100);
+            
+            try {
+                const response = await fetch(`/api/v1/users/${user.username}/stats`);
+                if (!response.ok) throw new Error('Failed to fetch stats');
+                
+                const data = await response.json();
+                userData.stats = data.stats;
+                
+                completedTasks++;
+                updateProgress('Statistics loaded successfully', (completedTasks / totalTasks) * 100);
+            } catch (error) {
+                console.error("Error fetching stats:", error);
+                completedTasks++;
+                updateProgress('Error loading statistics', (completedTasks / totalTasks) * 100);
+            }
+        }
+        
+        // Analyze user data using the LLM
+        async function analyzeUserData(user) {
+            updateProgress('Analyzing your data with AI...', (completedTasks / totalTasks) * 100);
+            
+            // Process data in chunks to avoid overwhelming the LLM
+            const projectChunks = chunkArray(userData.projects, 5);
+            
+            let allAnalyzedIdeas = [];
+            
+            for (let i = 0; i < projectChunks.length; i++) {
+                const chunk = projectChunks[i];
+                updateProgress(`Analyzing projects (batch ${i+1}/${projectChunks.length})...`, 
+                    (completedTasks / totalTasks) * 100 + (i / projectChunks.length) * (100 / totalTasks));
+                
+                const analyzedChunk = await analyzeProjectChunk(chunk, userData);
+                allAnalyzedIdeas = [...allAnalyzedIdeas, ...analyzedChunk];
+                
+                // Wait a bit between chunks to avoid rate limiting
+                if (i < projectChunks.length - 1) {
+                    await new Promise(r => setTimeout(r, 500));
+                }
+            }
+            
+            // Now rank all the ideas
+            userData.analyzedIdeas = await rankIdeas(allAnalyzedIdeas);
+            
+            completedTasks++;
+            updateProgress('Analysis complete!', 100);
+            
+            // Small delay to show 100% completion
+            await new Promise(r => setTimeout(r, 800));
+        }
+        
+        // Analyze a chunk of projects
+        async function analyzeProjectChunk(projects, allUserData) {
+            try {
+                const projectData = projects.map(p => ({
+                    id: p.id,
+                    title: p.title,
+                    description: p.description,
+                    stats: p.stats,
+                    createdAt: p.createdAt.toISOString(),
+                    updatedAt: p.updatedAt.toISOString(),
+                    hasWebsite: p.site !== null,
+                    prompt: p.site?.prompt?.text || ''
+                }));
+                
+                const completion = await websim.chat.completions.create({
+                    messages: [
+                        {
+                            role: "system",
+                            content: `You are an AI project analyst. You'll receive a batch of user projects. For each project, analyze its potential, extract key themes, and assess if it should be continued or expanded upon. Return analysis in JSON format. Focus on identifying which ideas are most promising based on engagement stats, recency, and description coherence.`
+                        },
+                        {
+                            role: "user",
+                            content: `Here's a batch of my projects to analyze: ${JSON.stringify(projectData)}. 
+                            For context, here's my total stats: ${JSON.stringify(allUserData.stats)}.
+                            For each project, give me an analysis with the following fields:
+                            - id: the project id
+                            - score: number from 0-100 representing potential worth
+                            - themes: array of themes/tags
+                            - recommendation: brief suggestion
+                            - potentialNextSteps: array of possible next steps
+                            - continuationValue: high, medium, or low`
+                        }
+                    ],
+                    json: true
+                });
+                
+                let analyzedProjects = [];
+                try {
+                    analyzedProjects = JSON.parse(completion.content);
+                    // Ensure it's an array
+                    if (!Array.isArray(analyzedProjects)) {
+                        analyzedProjects = [analyzedProjects];
+                    }
+                } catch (e) {
+                    console.error("Error parsing LLM response:", e);
+                    // Try to extract JSON from the text response
+                    const jsonMatch = completion.content.match(/\[.*\]/s);
+                    if (jsonMatch) {
+                        try {
+                            analyzedProjects = JSON.parse(jsonMatch[0]);
+                        } catch (e2) {
+                            console.error("Second parsing attempt failed:", e2);
+                            analyzedProjects = [];
+                        }
+                    }
+                }
+                
+                // Merge the analysis with the original project data
+                return analyzedProjects.map(analysis => {
+                    const originalProject = projects.find(p => p.id === analysis.id);
+                    if (!originalProject) return null;
+                    
+                    return {
+                        ...originalProject,
+                        score: analysis.score || 0,
+                        themes: analysis.themes || [],
+                        recommendation: analysis.recommendation || '',
+                        potentialNextSteps: analysis.potentialNextSteps || [],
+                        continuationValue: analysis.continuationValue || 'low'
+                    };
+                }).filter(p => p !== null);
+                
+            } catch (error) {
+                console.error("Error analyzing project chunk:", error);
+                return projects.map(p => ({
+                    ...p,
+                    score: 0,
+                    themes: [],
+                    recommendation: "Could not analyze this project",
+                    potentialNextSteps: [],
+                    continuationValue: 'low'
+                }));
+            }
+        }
+        
+        // Rank all ideas
+        async function rankIdeas(analyzedIdeas) {
+            try {
+                // First sort by score
+                const sortedIdeas = [...analyzedIdeas].sort((a, b) => b.score - a.score);
+                
+                // Then get the LLM to do a final ranking
+                const topIdeas = sortedIdeas.slice(0, 15); // Focus on the top ideas only
+                
+                const completion = await websim.chat.completions.create({
+                    messages: [
+                        {
+                            role: "system",
+                            content: `You are an AI project prioritizer. Your task is to review pre-analyzed projects and provide a final ranking. Consider factors like potential impact, difficulty, time investment needed, and alignment with user's apparent interests.`
+                        },
+                        {
+                            role: "user",
+                            content: `I have these top projects that have already been analyzed: ${JSON.stringify(topIdeas)}.
+                            Please review them and:
+                            1. Identify the top 3 projects I should focus on
+                            2. For each project, explain why it's worth pursuing
+                            3. Suggest how these projects might be combined or enhanced
+                            
+                            Return your response in JSON format with:
+                            - topProjects: array of project ids in priority order
+                            - recommendations: object with project id as key and recommendation as value
+                            - overallSuggestion: general advice about my portfolio`
+                        }
+                    ],
+                    json: true
+                });
+                
+                let rankingData = {};
+                try {
+                    rankingData = JSON.parse(completion.content);
+                } catch (e) {
+                    console.error("Error parsing ranking response:", e);
+                    rankingData = {
+                        topProjects: [],
+                        recommendations: {},
+                        overallSuggestion: "Could not generate recommendations"
+                    };
+                }
+                
+                // Add ranking information to each idea
+                return sortedIdeas.map(idea => {
+                    const isTopProject = rankingData.topProjects && rankingData.topProjects.includes(idea.id);
+                    const recommendation = rankingData.recommendations && rankingData.recommendations[idea.id];
+                    
+                    return {
+                        ...idea,
+                        isTopPick: isTopProject,
+                        finalRecommendation: recommendation || idea.recommendation
+                    };
+                });
+                
+            } catch (error) {
+                console.error("Error ranking ideas:", error);
+                return analyzedIdeas;
+            }
+        }
+        
+        // Helper to split array into chunks
+        function chunkArray(array, chunkSize) {
+            const chunks = [];
+            for (let i = 0; i < array.length; i += chunkSize) {
+                chunks.push(array.slice(i, i + chunkSize));
+            }
+            return chunks;
+        }
+        
+        // Load data from localStorage
+        function loadFromLocalStorage(userId) {
+            try {
+                const storedData = localStorage.getItem(`idea-research-${userId}`);
+                if (storedData) {
+                    const parsedData = JSON.parse(storedData);
+                    
+                    // Check if the data is recent (less than 24 hours old)
+                    const timestamp = parsedData.timestamp || 0;
+                    const isRecent = (Date.now() - timestamp) < 24 * 60 * 60 * 1000;
+                    
+                    if (isRecent) {
+                        // Convert date strings back to Date objects
+                        if (parsedData.projects) {
+                            parsedData.projects.forEach(project => {
+                                project.createdAt = new Date(project.createdAt);
+                                project.updatedAt = new Date(project.updatedAt);
+                            });
+                        }
+                        if (parsedData.likes) {
+                            parsedData.likes.forEach(like => {
+                                like.createdAt = new Date(like.createdAt);
+                            });
+                        }
+                        if (parsedData.following) {
+                            parsedData.following.forEach(follow => {
+                                follow.followedAt = new Date(follow.followedAt);
+                            });
+                        }
+                        if (parsedData.analyzedIdeas) {
+                            parsedData.analyzedIdeas.forEach(idea => {
+                                idea.createdAt = new Date(idea.createdAt);
+                                idea.updatedAt = new Date(idea.updatedAt);
+                            });
+                        }
+                        
+                        // Update userData with cached data
+                        Object.assign(userData, parsedData);
+                        
+                        updateProgress('Loaded cached data from your last session', 20);
+                    }
+                }
+            } catch (error) {
+                console.error("Error loading from localStorage:", error);
+            }
+        }
+        
+        // Save data to localStorage
+        function saveToLocalStorage(userId) {
+            try {
+                const dataToStore = {
+                    ...userData,
+                    timestamp: Date.now()
+                };
+                
+                localStorage.setItem(`idea-research-${userId}`, JSON.stringify(dataToStore));
+            } catch (error) {
+                console.error("Error saving to localStorage:", error);
+            }
+        }
+        
+        // Update progress indicator
+        function updateProgress(message, percentage) {
+            document.getElementById('progress-text').textContent = message;
+            document.getElementById('progress-fill').style.width = `${percentage}%`;
+        }
+        
+        // Show error message
+        function showError(message) {
+            const loader = document.getElementById('loader');
+            loader.innerHTML = `
+                <div style="text-align: center; color: #721c24; background-color: #f8d7da; padding: 1rem; border-radius: 8px;">
+                    <h3>Error</h3>
+                    <p>${message}</p>
+                    <button onclick="location.reload()">Try Again</button>
+                </div>
+            `;
+        }
+        
+        // Render the dashboard with analyzed ideas
+        function renderDashboard() {
+            // Hide loader and show dashboard
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('dashboard').style.display = 'grid';
+            
+            // Render idea list
+            renderIdeas('all');
+            
+            // Set up category filtering
+            document.querySelectorAll('.category-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    document.querySelectorAll('.category-item').forEach(i => i.classList.remove('active'));
+                    item.classList.add('active');
+                    renderIdeas(item.dataset.category);
+                });
+            });
+            
+            // Set up LLM interaction
+            document.getElementById('llm-submit').addEventListener('click', async () => {
+                const promptInput = document.getElementById('llm-input');
+                const prompt = promptInput.value.trim();
+                
+                if (!prompt) return;
+                
+                // Show loading indicator in response area
+                const responseArea = document.getElementById('llm-response');
+                responseArea.style.display = 'block';
+                responseArea.innerHTML = '<div style="text-align: center;"><div class="spinner"></div><p>Generating insights...</p></div>';
+                
+                try {
+                    const response = await getLLMInsights(prompt);
+                    responseArea.innerHTML = `<h3>AI Insights</h3><div>${response}</div>`;
+                } catch (error) {
+                    responseArea.innerHTML = `<h3>Error</h3><p>Could not generate insights. Please try again.</p>`;
+                }
+                
+                // Clear input
+                promptInput.value = '';
+            });
+            
+            // Render visualization
+            renderVisualization();
+        }
+        
+        // Render ideas based on category filter
+        function renderIdeas(category) {
+            const ideaList = document.getElementById('idea-list');
+            const resultsTitle = document.getElementById('results-title');
+            let filteredIdeas = [];
+            
+            switch (category) {
+                case 'high':
+                    filteredIdeas = userData.analyzedIdeas.filter(idea => idea.score >= 70);
+                    resultsTitle.textContent = 'High Potential Ideas';
+                    break;
+                case 'trending':
+                    filteredIdeas = userData.analyzedIdeas
+                        .filter(idea => idea.stats.views > 0 || idea.stats.likes > 0)
+                        .sort((a, b) => (b.stats.views + b.stats.likes * 5) - (a.stats.views + a.stats.likes * 5));
+                    resultsTitle.textContent = 'Trending Ideas';
+                    break;
+                case 'recent':
+                    filteredIdeas = [...userData.analyzedIdeas].sort((a, b) => b.updatedAt - a.updatedAt);
+                    resultsTitle.textContent = 'Recent Ideas';
+                    break;
+                default:
+                    filteredIdeas = userData.analyzedIdeas;
+                    resultsTitle.textContent = 'All Ideas';
+            }
+            
+            // Generate HTML for ideas
+            ideaList.innerHTML = filteredIdeas.length 
+                ? filteredIdeas.map(idea => createIdeaCard(idea)).join('')
+                : '<p>No ideas found in this category.</p>';
+        }
+        
+        // Create HTML for a single idea card
+        function createIdeaCard(idea) {
+            const scoreClass = idea.score >= 70 ? 'high-score' : idea.score >= 40 ? 'medium-score' : 'low-score';
+            const isTopPick = idea.isTopPick ? '<span style="margin-left: 8px; background-color: #4a6cf7; color: white; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem;">TOP PICK</span>' : '';
+            
+            return `
+                <li class="idea-card">
+                    <div class="idea-header">
+                        <h3 class="idea-title">${idea.title || 'Untitled Project'} ${isTopPick}</h3>
+                        <span class="idea-score ${scoreClass}">${idea.score.toFixed(0)}/100</span>
+                    </div>
+                    
+                    <div class="idea-details">
+                        <div class="detail-item">
+                            <span class="detail-label">Created</span>
+                            <span class="detail-value">${formatDate(idea.createdAt)}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Views</span>
+                            <span class="detail-value">${idea.stats.views}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Likes</span>
+                            <span class="detail-value">${idea.stats.likes}</span>
+                        </div>
+                    </div>
+                    
+                    <p class="idea-description">${idea.description || 'No description provided.'}</p>
+                    
+                    <div>
+                        <h4>AI Recommendation</h4>
+                        <p>${idea.finalRecommendation || idea.recommendation}</p>
+                        
+                        ${idea.themes && idea.themes.length ? `
+                            <div style="margin-top: 1rem;">
+                                ${idea.themes.map(theme => `
+                                    <span style="display: inline-block; background-color: #e0e0e0; padding: 0.2rem 0.5rem; border-radius: 4px; margin-right: 0.5rem; margin-bottom: 0.5rem; font-size: 0.8rem;">${theme}</span>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                    
+                    <div class="action-buttons" style="margin-top: 1rem;">
+                        <button onclick="window.open('/p/${idea.id}', '_blank')">Open Project</button>
+                        ${idea.site ? `<button class="secondary" onclick="window.open('/c/${idea.site.id}', '_blank')">View Site</button>` : ''}
+                    </div>
+                </li>
+            `;
+        }
+        
+        // Format date for display
+        function formatDate(date) {
+            if (!date) return 'Unknown';
+            
+            const now = new Date();
+            const diffTime = Math.abs(now - date);
+            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+            
+            if (diffDays === 0) return 'Today';
+            if (diffDays === 1) return 'Yesterday';
+            if (diffDays < 7) return `${diffDays} days ago`;
+            
+            return date.toLocaleDateString();
+        }
+        
+        // Get insights from LLM
+        async function getLLMInsights(prompt) {
+            // Add the prompt to conversation history
+            conversationHistory.push({
+                role: "user",
+                content: prompt
+            });
+            
+            // Keep only the last 10 messages
+            conversationHistory = conversationHistory.slice(-10);
+            
+            try {
+                const completion = await websim.chat.completions.create({
+                    messages: [
+                        {
+                            role: "system",
+                            content: "You are an expert creative advisor and project analyst. You help users decide what projects to work on by analyzing their data, offering insights, and making specific recommendations. Be concise but detailed, and format your response with markdown for readability."
+                        },
+                        ...conversationHistory
+                    ]
+                });
+                
+                const response = completion.content;
+                
+                // Add the response to conversation history
+                conversationHistory.push({
+                    role: "assistant",
+                    content: response
+                });
+                
+                return response;
+            } catch (error) {
+                console.error("Error getting LLM insights:", error);
+                throw error;
+            }
+        }
+        
+        // Render visualization of idea scores and metrics
+        function renderVisualization() {
+            const container = document.getElementById('chart-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            
+            // Clear previous visualization
+            container.innerHTML = '';
+            
+            // Create SVG
+            const svg = d3.select(container)
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height)
+                .attr('viewBox', `0 0 ${width} ${height}`)
+                .append('g')
+                .attr('transform', `translate(${width / 2}, ${height / 2})`);
+            
+            // Get top ideas by score
+            const topIdeas = [...userData.analyzedIdeas]
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 10);
+            
+            // Create a pie chart of idea scores
+            const pie = d3.pie()
+                .value(d => d.score)
+                .sort(null);
+            
+            const arcData = pie(topIdeas);
+            
+            // Define arc generator
+            const radius = Math.min(width, height) / 2 - 40;
+            const arc = d3.arc()
+                .innerRadius(radius * 0.4)
+                .outerRadius(radius);
+            
+            // Create color scale
+            const colorScale = d3.scaleOrdinal()
+                .domain(topIdeas.map(d => d.id))
+                .range(d3.schemeCategory10);
+            
+            // Draw arcs
+            svg.selectAll('path')
+                .data(arcData)
+                .enter()
+                .append('path')
+                .attr('d', arc)
+                .attr('fill', (d, i) => colorScale(i))
+                .attr('stroke', 'white')
+                .attr('stroke-width', 2)
+                .style('opacity', 0.8)
+                .on('mouseover', function(event, d) {
+                    d3.select(this)
+                        .style('opacity', 1)
+                        .attr('stroke-width', 3);
+                    
+                    // Show tooltip
+                    const tooltip = d3.select(container)
+                        .append('div')
+                        .attr('class', 'tooltip')
+                        .style('position', 'absolute')
+                        .style('background', 'white')
+                        .style('padding', '8px')
+                        .style('border-radius', '4px')
+                        .style('box-shadow', '0 2px 4px rgba(0,0,0,0.2)')
+                        .style('pointer-events', 'none')
+                        .style('left', `${event.pageX - container.getBoundingClientRect().left}px`)
+                        .style('top', `${event.pageY - container.getBoundingClientRect().top}px`);
+                    
+                    tooltip.html(`
+                        <strong>${d.data.title}</strong><br>
+                        Score: ${d.data.score.toFixed(0)}<br>
+                        Views: ${d.data.stats.views}<br>
+                        Likes: ${d.data.stats.likes}
+                    `);
+                })
+                .on('mouseout', function() {
+                    d3.select(this)
+                        .style('opacity', 0.8)
+                        .attr('stroke-width', 2);
+                    
+                    // Remove tooltip
+                    d3.select(container).selectAll('.tooltip').remove();
+                });
+            
+            // Add labels
+            svg.selectAll('text')
+                .data(arcData)
+                .enter()
+                .append('text')
+                .attr('transform', d => {
+                    const centroid = arc.centroid(d);
+                    // Move label further out
+                    const x = centroid[0] * 1.2;
+                    const y = centroid[1] * 1.2;
+                    return `translate(${x}, ${y})`;
+                })
+                .attr('text-anchor', 'middle')
+                .attr('font-size', '10px')
+                .text(d => {
+                    // Truncate title to avoid overlapping
+                    const title = d.data.title || 'Untitled';
+                    return title.length > 12 ? title.substring(0, 10) + '...' : title;
+                });
+            
+            // Add center text
+            svg.append('text')
+                .attr('text-anchor', 'middle')
+                .attr('font-size', '16px')
+                .attr('font-weight', 'bold')
+                .text('Top Project Scores');
+        }
+        
+        // Start the application
+        init();
+    </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
